@@ -1,0 +1,94 @@
+{
+  "info": {
+    "name": "PumpPath API",
+    "description": "Fuel-Optimal USA Route Planning API (Spotter AI Backend Django Assessment)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/health/"
+      }
+    },
+    {
+      "name": "Optimize Route (POST - Chicago to LA)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Los Angeles, CA\",\n  \"vehicle_range_miles\": 500,\n  \"mpg\": 10\n}"
+        },
+        "url": "{{base_url}}/api/v1/route/"
+      }
+    },
+    {
+      "name": "Optimize Route (POST - Short Route < 500 mi)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Dallas, TX\",\n  \"finish\": \"Austin, TX\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/route/"
+      }
+    },
+    {
+      "name": "Optimize Route (GET - NYC to Miami)",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/route/?start=New%20York,%20NY&finish=Miami,%20FL"
+      }
+    },
+    {
+      "name": "Interactive Route Map (HTML)",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/route/map/?start=Chicago,%20IL&finish=Los%20Angeles,%20CA"
+      }
+    },
+    {
+      "name": "Filter Fuel Stations (TX <= $3.00)",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/stations/?state=TX&max_price=3.00&limit=20"
+      }
+    },
+    {
+      "name": "Validation Error (Outside USA)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"London, UK\",\n  \"finish\": \"Chicago, IL\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/route/"
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+Django>=6.1,<7.0
+djangorestframework>=3.18,<4.0
+requests>=2.32,<3.0
+whitenoise>=6.12,<7.0
+gunicorn>=27.0,<28.0
+pytest>=9.0,<10.0
+pytest-django>=4.14,<5.0

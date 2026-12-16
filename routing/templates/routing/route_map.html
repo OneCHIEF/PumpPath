@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PumpPath — Route Map</title>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet" />
+  <style>
+    :root {
+      --surface: rgba(255, 255, 255, 0.90);
+      --border: rgba(24, 24, 27, 0.09);
+      --ink: #18181b;
+      --muted: #71717a;
+      --green: #15803d;
+      --shadow: 0 4px 24px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+      height: 100vh; width: 100vw; overflow: hidden; -webkit-font-smoothing: antialiased;
+    }
+    #map { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .floating-summary {
+      position: fixed; top: 16px; left: 16px; z-index: 15;
+      background: var(--surface); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+      padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+      max-width: calc(100vw - 32px);
+    }
+    .brand { font-weight: 700; font-size: 0.95rem; color: var(--ink); letter-spacing: -0.02em; }
+    .stat { font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .stat b { color: var(--ink); font-weight: 650; }
+    .stat.cost b { color: var(--green); }
+    .style-switcher {
+      position: fixed; top: 16px; right: 16px; z-index: 15;
+      background: var(--surface); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--shadow);
+      padding: 4px; display: flex; gap: 2px;
+    }
+    .style-btn {
+      border: none; background: transparent; color: #52525b;
+      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 500; cursor: pointer;
+    }
+    .style-btn.active { background: var(--ink); color: #ffffff; }
+    .mapboxgl-ctrl-top-right { top: 64px !important; right: 16px !important; }
+    .mapboxgl-popup-content {
+      border-radius: 12px !important; padding: 10px 12px !important;
+      box-shadow: var(--shadow) !important; border: 1px solid var(--border);
+      font-family: inherit; font-size: 0.82rem; color: var(--ink); line-height: 1.45;
+    }
+    .stop-pin {
+      width: 24px; height: 24px; border-radius: 50%; background: #18181b; color: #fff;
+      font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center;
+      border: 2px solid #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.28); cursor: pointer;
+    }
+    .endpoint-pin {
+      width: 15px; height: 15px; border-radius: 50%;
+      border: 3px solid #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.28); cursor: pointer;
+    }
+    @media (max-width: 720px) {
+      .style-switcher { top: auto; bottom: 16px; right: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="floating-summary">
+    <div class="brand">PumpPath</div>
+    <div class="stat"><b>{{ plan.route.distance_miles }} mi</b> &middot; {{ plan.route.duration_formatted }}</div>
+    <div class="stat"><b>{{ plan.fuel_summary.fuel_stops_count }}</b> stops</div>
+    <div class="stat cost"><b>${{ plan.fuel_summary.total_fuel_cost_usd|floatformat:2 }}</b> ({{ plan.fuel_summary.total_gallons_purchased }} gal)</div>
+    <div class="stat cost">Saved <b>${{ plan.fuel_summary.savings_vs_worst_case_usd|floatformat:2 }}</b></div>
+  </div>
+
+  <div class="style-switcher">
+    <button class="style-btn active" onclick="setMapStyle('mapbox://styles/mapbox/light-v11', this)">Light</button>
+    <button class="style-btn" onclick="setMapStyle('mapbox://styles/mapbox/navigation-night-v1', this)">Dark</button>
+    <button class="style-btn" onclick="setMapStyle('mapbox://styles/mapbox/satellite-streets-v12', this)">Satellite</button>
+  </div>
+
+  <div id="map"></div>
+
+  {{ plan|json_script:"pumppath-plan-data" }}
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
+  <script>
+    const plan = JSON.parse(document.getElementById('pumppath-plan-data').textContent);
+    mapboxgl.accessToken = "{{ mapbox_access_token|escapejs }}";
+
+    const map = new mapboxgl.Map({
+      container: 'map',
+      style: 'mapbox://styles/mapbox/light-v11',
+      center: [-98.5795, 39.8283],
+      zoom: 3.8
+    });
+    map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+
+    function drawRoute() {
+      const routeFeature = plan.route_map_geojson.features.find(f => f.geometry.type === 'LineString');
+      if (!routeFeature) return;
+      if (map.getLayer('route-line')) map.removeLayer('route-line');
+      if (map.getLayer('route-casing')) map.removeLayer('route-casing');
+      if (map.getSource('route')) map.removeSource('route');
+      map.addSource('route', { type: 'geojson', data: routeFeature });
+      map.addLayer({
+        id: 'route-casing',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#1d4ed8', 'line-width': 7, 'line-opacity': 0.2 }
+      });
+      map.addLayer({
+        id: 'route-line',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#2563eb', 'line-width': 4, 'line-opacity': 0.95 }
+      });
+    }
+
+    function setMapStyle(styleUrl, btn) {
+      document.querySelectorAll('.style-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      map.setStyle(styleUrl);
+      map.once('style.load', drawRoute);
+    }
+
+    map.on('load', () => {
+      drawRoute();
+      const bounds = new mapboxgl.LngLatBounds();
+      for (const f of plan.route_map_geojson.features) {
+        if (f.geometry.type === 'LineString') {
+          for (const coord of f.geometry.coordinates) bounds.extend(coord);
+          continue;
+        }
+        const p = f.properties;
+        const coord = f.geometry.coordinates;
+        bounds.extend(coord);
+
+        const el = document.createElement('div');
+        let popupHtml = '';
+        if (p.feature_type === 'start') {
+          el.className = 'endpoint-pin';
+          el.style.background = '#16a34a';
+          popupHtml = `<b>Start</b><br/>${p.name}`;
+        } else if (p.feature_type === 'finish') {
+          el.className = 'endpoint-pin';
+          el.style.background = '#dc2626';
+          popupHtml = `<b>Finish</b><br/>${p.name}`;
+        } else {
+          el.className = 'stop-pin';
+          el.textContent = String(p.stop_number);
+          popupHtml =
+            `<b>Stop #${p.stop_number}: ${p.station_name}</b><br/>` +
+            `${p.address}<br/>${p.city}, ${p.state}<br/>` +
+            `$${p.retail_price_per_gallon}/gal &times; ${p.gallons_purchased} gal = <b>$${p.cost_usd.toFixed(2)}</b><br/>` +
+            `Mile ${p.distance_from_start_miles} (${p.detour_miles} mi off route)`;
+        }
+        new mapboxgl.Marker(el)
+          .setLngLat(coord)
+          .setPopup(new mapboxgl.Popup({ offset: 18 }).setHTML(popupHtml))
+          .addTo(map);
+      }
+
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds, { padding: { top: 80, right: 48, bottom: 48, left: 48 } });
+      }
+    });
+  </script>
+</body>
+</html>
